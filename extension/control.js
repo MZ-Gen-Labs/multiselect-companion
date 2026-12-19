@@ -2,17 +2,32 @@ import { defaults, prefs, updateSettings, preferenceChanges } from './settings.j
 import { toggleSelector, barSelector, boxSelector, cardId, videoCard, repairCards, excluded, selection } from './selection.js';
 import { startRepair } from './repair.js';
 
-// Delay automatic edits until the saved preferences are known.
-prefs.repair = prefs.restore = false;
-const repairEngine = startRepair();
-preferenceChanges.addEventListener('repair', repairEngine.refresh);
-chrome.storage.local.get(defaults).then(updateSettings,()=>updateSettings(defaults));
+let repairEngine;
+function syncRepair() {
+  if (!prefs.enabled) {
+    repairEngine?.stop();
+    repairEngine = undefined;
+    return;
+  }
+  if (!repairEngine) repairEngine = startRepair();
+  else repairEngine.refresh();
+}
+for (const key of ['enabled', 'repair']) preferenceChanges.addEventListener(key, syncRepair);
+// Subscribe before the initial read; do not let a stale read undo a change.
+let pendingChanges = {};
 chrome.storage.onChanged.addListener((changes,area)=>{
   if (area !== 'local') return;
   const next = {...prefs};
-  for (const key of Object.keys(defaults)) if (changes[key]) next[key] = changes[key].newValue ?? defaults[key];
+  for (const key of Object.keys(defaults)) if (changes[key]) {
+    next[key] = changes[key].newValue ?? defaults[key];
+    if (pendingChanges) pendingChanges[key] = next[key];
+  }
   updateSettings(next);
 });
+chrome.storage.local.get(defaults).then(v => {
+  updateSettings({...v,...pendingChanges});
+  pendingChanges = null;
+}, () => { pendingChanges = null; });
 
 function diagnose() {
   const bar = document.querySelector(barSelector);
@@ -42,8 +57,8 @@ function diagnose() {
   };
 }
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || msg?.type !== 'ytcopy-diagnose') return false;
-  repairEngine.refresh();
-  setTimeout(()=>reply(diagnose()),350);
+  if (!prefs.enabled || sender.id !== chrome.runtime.id || msg?.type !== 'ytcopy-diagnose') return false;
+  repairEngine?.refresh();
+  setTimeout(() => reply(prefs.enabled && repairEngine ? diagnose() : null),350);
   return true;
 });

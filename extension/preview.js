@@ -40,7 +40,7 @@ function preview(bar) {
   const copy = element('button', 'コピー', '');
   copy.className = 'primary';
   copy.onclick = event => {
-    if (!event.isTrusted) return;
+    if (!prefs.enabled || !event.isTrusted) return;
     const current = selection(bar).videos;
     dialog.close();
     if (!bar.isConnected || page !== location.href || !current || current.length !== videos.length ||

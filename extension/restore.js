@@ -8,7 +8,7 @@ let wanted = new Set(), waiting = new Set(), timer, notice, switched, warning, r
 const changed = new Set();
 
 function pageKey() {
-  if (prefs.restore === false) return '';
+  if (!prefs.enabled || prefs.restore === false) return '';
   const {pathname, searchParams} = new URL(location.href);
   if (!isVideoGrid(pathname) && pathname !== '/playlist') return '';
   const query = new URLSearchParams();
@@ -19,6 +19,7 @@ function pageKey() {
 }
 
 async function session(key, ids) {
+  if (!prefs.enabled || !prefs.restore) return [];
   const token = ++request;
   let result;
   try {
@@ -212,10 +213,15 @@ const observer = new MutationObserver(records => {
 function leave() {
   if (navigating) return;
   // Flush pending checkbox changes before the page can clear them.
-  collect(observer.takeRecords());
+  if (prefs.enabled && prefs.restore) {
+    collect(observer.takeRecords());
+    record();
+    if (writeTimer) flush();
+  } else {
+    clearTimeout(writeTimer);
+    writeTimer = null;
+  }
   observer.disconnect();
-  record();
-  if (writeTimer) flush();
   lastWrite = -Infinity;
   navigating = true;
   index = null;
@@ -253,6 +259,11 @@ async function enter() {
   schedule();
 }
 
+preferenceChanges.addEventListener('enabled', () => {
+  if (!prefs.enabled) leave();
+  else if (navigating) void enter();
+  else if (!page) void enter();
+});
 preferenceChanges.addEventListener('restore', () => {
   if (navigating) return;
   leave();
@@ -266,7 +277,7 @@ window.addEventListener('yt-navigate-finish', () => {
 window.addEventListener('pagehide', leave, true);
 window.addEventListener('pageshow', event => { if (event.persisted) void enter(); });
 window.addEventListener('click', event => {
-  if (!event.isTrusted || !page || navigating) return;
+  if (!prefs.enabled || !event.isTrusted || !page || navigating) return;
   if (event.target.closest?.(barSelector + ' #unselect')) {
     wanted.clear();
     waiting.clear();

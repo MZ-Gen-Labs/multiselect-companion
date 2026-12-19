@@ -1,6 +1,7 @@
 import { barSelector, filterPage } from './selection.js';
 import { element, message } from './ui.js';
 import { preview } from './preview.js';
+import { prefs, preferenceChanges } from './settings.js';
 
 function attachSettings(content) {
   if (content.querySelector('[data-ytcopy-settings]')) return;
@@ -30,7 +31,7 @@ function attachSettings(content) {
   button.setAttribute('aria-label',button.title);
   button.style.cssText = 'display:inline-grid;place-items:center;padding:4px;cursor:pointer;border:0;color:inherit;background:none;font:22px/1 system-ui';
   button.onclick = async e => {
-    if (!e.isTrusted) return;
+    if (!prefs.enabled || !e.isTrusted) return;
     try {
       const ok = await chrome.runtime.sendMessage({type:'ytcopy-settings'});
       if (ok) return;
@@ -41,6 +42,7 @@ function attachSettings(content) {
 }
 
 function updateToolbar() {
+  if (!prefs.enabled) return;
   const bar = document.querySelector(barSelector);
   const content = bar?.querySelector('#content');
   if (!content) return;
@@ -56,19 +58,31 @@ function updateToolbar() {
   button.dataset.ytcopyPreview = '1';
   button.title = '選択した動画を確認して形式を選んでコピー';
   button.onclick = event => {
-    if (event.isTrusted) preview(bar);
+    if (prefs.enabled && event.isTrusted) preview(bar);
   };
   const menu = content.querySelector('#menu');
   if (menu) menu.before(button);
   else content.append(button);
 }
 
+let active = false;
+const toolbarObserver = new MutationObserver(records => {
+  if (records.some(record => Array.from(record.addedNodes).some(node => node.matches?.(barSelector)))) updateToolbar();
+});
 function watchBar() {
+  if (!prefs.enabled) {
+    if (!active) return;
+    active = false;
+    toolbarObserver.disconnect();
+    for (const item of document.querySelectorAll('[data-ytcopy-settings], [data-ytcopy-preview]')) item.remove();
+    return;
+  }
+  if (!document.body) return;
   updateToolbar();
-  new MutationObserver(records => {
-    if (records.some(record => Array.from(record.addedNodes).some(node => node.matches?.(barSelector)))) updateToolbar();
-  }).observe(document.body, {childList:true});
-  window.addEventListener('yt-navigate-finish', updateToolbar);
+  active = true;
+  toolbarObserver.observe(document.body, {childList:true});
 }
+preferenceChanges.addEventListener('enabled', watchBar);
+window.addEventListener('yt-navigate-finish', updateToolbar);
 if (document.body) watchBar();
 else document.addEventListener('DOMContentLoaded', watchBar, {once:true});

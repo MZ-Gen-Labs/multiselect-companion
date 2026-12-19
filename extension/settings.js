@@ -1,5 +1,5 @@
 export const defaults = Object.freeze({
-  repair:true, protect:true, restore:true, shortcut:true, format:'json'
+  enabled:false, repair:true, protect:true, restore:false, shortcut:true, format:'json'
 });
 
 export const copyFormats = Object.freeze({

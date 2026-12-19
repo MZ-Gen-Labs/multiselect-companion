@@ -2,11 +2,20 @@ import { defaults, settings, copyFormats } from './settings.js';
 
 const get = id => document.getElementById(id);
 const manifest = chrome.runtime.getManifest();
+const {enabled: _disabledByDefault, ...preferences} = defaults;
+let enabled = false;
 get('version').textContent = 'v' + manifest.version;
 get('version').title = manifest.version_name;
 for (const [key,label] of Object.entries(copyFormats)) get('format').add(new Option(label,key));
 function render(values) {
-  for (const key of Object.keys(defaults)) get(key)[key === 'format' ? 'value' : 'checked'] = values[key];
+  enabled = values.enabled;
+  get('enable').textContent = enabled ? '無効にする' : '同意して有効にする';
+  for (const key of Object.keys(preferences)) {
+    get(key)[key === 'format' ? 'value' : 'checked'] = values[key];
+    get(key).disabled = !enabled;
+  }
+  get('reset').disabled = !enabled;
+  get('check').disabled = !enabled;
 }
 async function save(values) {
   try {
@@ -19,11 +28,26 @@ async function save(values) {
   }
 }
 async function load() {
-  try { render(settings(await chrome.storage.local.get(defaults))); }
+  try { render(settings(await chrome.storage.local.get(defaults))); get('enable').disabled = false; void diagnose(); }
   catch { get('notice').textContent = '設定を読み込めませんでした'; }
 }
-document.querySelector('form').onchange = ({target}) => save({[target.id]:target.id === 'format' ? target.value : target.checked});
-get('reset').onclick = () => { render(defaults); save(defaults); };
+document.querySelector('form').onchange = ({target}) => {
+  if (enabled && Object.hasOwn(preferences, target.id)) return save({[target.id]:target.id === 'format' ? target.value : target.checked});
+};
+get('reset').onclick = () => {
+  if (!enabled) return;
+  render({enabled:true,...preferences});
+  return save(preferences);
+};
+get('enable').onclick = async event => {
+  if (!event.isTrusted || get('enable').disabled) return;
+  get('enable').disabled = true;
+  try {
+    // Disable restore along with the main switch. Reenable only by its own checkbox.
+    await chrome.storage.local.set(enabled ? {enabled:false,restore:false} : {enabled:true,restore:false});
+    await load();
+  } catch { get('notice').textContent = '設定を保存できませんでした'; get('enable').disabled = false; }
+};
 let run = 0;
 function status(title,detail) {
   get('state').textContent = title;
@@ -33,11 +57,12 @@ async function diagnose() {
   const id = ++run;
   get('check').disabled = true;
   get('stats').replaceChildren();
+  if (!enabled) return status('無効です','上の説明を確認して有効にできます。');
   status('診断中…','');
   try {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
     const d = await chrome.tabs.sendMessage(tab.id,{type:'ytcopy-diagnose'},{frameId:0});
-    if (id !== run) return;
+    if (id !== run || !enabled) return;
     if (!d || d.version !== manifest.version_name) throw Error();
     if (!d.engine) return status('補完処理を確認できません','ページの読み込み後に再診断してください。');
     if (!d.active) return d.base ? status('選択モードはオフです','動画一覧で選択モードにしてから再診断してください。') :
@@ -62,4 +87,3 @@ async function diagnose() {
 }
 get('check').onclick = diagnose;
 load();
-diagnose();

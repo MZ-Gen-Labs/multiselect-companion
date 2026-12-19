@@ -6,9 +6,10 @@ import { prefs } from './settings.js';
 export function startRepair(findCards = repairCards) {
   let ready = false;
   const pending = new Set();
-  let timer, activeBar, full = false;
+  let timer, activeBar, full = false, stopped = false, barState, pageState;
+  const listeners = new AbortController();
   function schedule() {
-    if (!timer) timer = setTimeout(repair, 180);
+    if (!stopped && !timer) timer = setTimeout(repair, 180);
   }
   function refresh() {
     full = true;
@@ -43,6 +44,7 @@ export function startRepair(findCards = repairCards) {
   });
   function repair() {
     timer = null;
+    if (stopped) return;
     // Coalesce style updates with grid changes. Only a newly visible or
     // replaced bar needs a full pass, unless explicitly refreshed.
     const bar = document.querySelector(barSelector);
@@ -76,26 +78,38 @@ export function startRepair(findCards = repairCards) {
   }
   function start() {
     ready = true;
-    const barState = new MutationObserver(schedule);
+    if (stopped) return;
+    barState = new MutationObserver(schedule);
     function trackBar() {
       barState.disconnect();
       const bar = document.querySelector(barSelector);
       if (bar) barState.observe(bar,{attributeFilter:['hidden','style','class']});
       refresh();
     }
-    new MutationObserver(records => {
+    pageState = new MutationObserver(records => {
       for (const r of records) {
         for (const n of r.addedNodes) if (n.matches?.(barSelector)) return trackBar();
         for (const n of r.removedNodes) if (n.matches?.(barSelector)) return trackBar();
       }
-    }).observe(document.body,{childList:true});
-    document.addEventListener('yt-navigate-finish', refresh);
+    });
+    pageState.observe(document.body,{childList:true});
+    document.addEventListener('yt-navigate-finish', refresh, {signal:listeners.signal});
     document.addEventListener('click', e=>{
       if (e.target.closest?.(toggleSelector)) refresh();
-    },true);
+    },{capture:true,signal:listeners.signal});
     trackBar();
   }
   if (document.body) start();
-  else document.addEventListener('DOMContentLoaded', start, {once:true});
-  return {refresh, get ready() { return ready; }};
+  else document.addEventListener('DOMContentLoaded', start, {once:true,signal:listeners.signal});
+  function stop() {
+    stopped = true;
+    listeners.abort();
+    clearTimeout(timer);
+    pending.clear();
+    changes.disconnect();
+    barState?.disconnect();
+    pageState?.disconnect();
+    for (const wrapper of document.querySelectorAll('[data-ytcopy-added]')) wrapper.remove();
+  }
+  return {refresh, stop, get ready() { return ready; }};
 }

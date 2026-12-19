@@ -1,3 +1,4 @@
+import { prefs } from './settings.js';
 import { clock, total } from './duration.js';
 import { createDialog, showDialog, element } from './ui.js';
 
@@ -30,7 +31,7 @@ function chooseExport(videos) {
     if (detail) button.append(element('strong',label,''),element('span',detail,''));
     else button.textContent = label;
     button.onclick = event => {
-      if (!event.isTrusted) return;
+      if (!prefs.enabled || !event.isTrusted) return;
       dialog.close();
       if (key === 'cancel') return;
       const file = new Blob([exportText(videos, key)], {type:formats[key]});
