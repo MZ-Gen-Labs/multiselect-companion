@@ -3,21 +3,23 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {JSDOM} = require('jsdom');
 const reload = require('../tools/bundle.cjs').script('reload.js');
-const restore = require('../tools/bundle.cjs').script('restore.js');
+const restore = require('../tools/bundle.cjs').script(null, "import './restore.js'; import {updateSettings} from './settings.js'; updateSettings({enabled:true,restore:true});");
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 const a='abcdefghijk', b='12345678901';
 function worker(limit=Infinity,failRemove=false) {
   const data={}, listeners=[];
-  let remove, now=0;
+  let remove, now=0, enabled=true;
+  const toggles=[];
+  const emit=value=>toggles.forEach(fn=>fn({enabled:{newValue:value}},'local'));
   const chrome={runtime:{id:'ext',onMessage:{addListener:fn=>listeners.push(fn)}},
     tabs:{onRemoved:{addListener:fn=>{remove=fn;}}},
-    storage:{session:{get:async key=>key===null?{...data}:({[key]:data[key]}),set:async obj=>{
+    storage:{local:{get:async()=>({enabled,restore:enabled})},onChanged:{addListener:fn=>toggles.push(fn)},session:{clear:async()=>{for(const key of Object.keys(data))delete data[key];},get:async key=>key===null?{...data}:({[key]:data[key]}),set:async obj=>{
       const entries=Object.values({...data,...obj}).flat();
       if(entries.reduce((sum,row)=>sum+row.ids.length,0)>limit) throw Error('Session storage is over quota');
       Object.assign(data,obj);
     },remove:async key=>{if(failRemove)throw Error('unavailable');delete data[key];}}}};
   vm.runInNewContext(reload,{chrome,Date:{now:()=>now}});
-  return {remove, advance:ms=>now+=ms, send:(tab,msg)=>new Promise(resolve=>{
+  return {data, session:chrome.storage.session, disable:()=>{enabled=false;emit(false);}, enable:()=>{enabled=true;emit(true);},remove, advance:ms=>now+=ms, send:(tab,msg)=>new Promise(resolve=>{
     const sender={tab:{id:tab},frameId:0,id:'ext',origin:'https://www.youtube.com'};
     if(!listeners.some(fn=>fn(msg,sender,resolve)))resolve(null);
   })};
@@ -243,4 +245,38 @@ test('view updates preserve the index while nested mix title changes invalidate 
   assert.equal(scans,1);
   link.firstChild.textContent='Mix - video';first.click();await tick();
   assert.equal(scans,2);
+});
+
+test('background rejects snapshots without consent and clears retained snapshots on disable',async()=>{
+  const store=worker();
+  const page='/?search_query=example';
+  const request={type:'selection-v1',page,ids:[a+':1']};
+  assert.equal((await store.send(1,request)).ok,true);
+  assert.deepEqual(Object.keys(store.data),['selection:1']);
+  store.disable();
+  assert.equal((await store.send(1,request)).error,'disabled');
+  assert.deepEqual(Object.keys(store.data),[]);
+  store.enable();
+  assert.deepEqual(Array.from((await store.send(1,{type:'selection-v1',page})).ids),[]);
+});
+
+test('revocation during a deferred read discards pending write even after rapid re-enable',async()=>{
+  const store=worker();
+  const page='/?search_query=example';
+  const request={type:'selection-v1',page,ids:[a+':1']};
+  const get=store.session.get;
+  let entered;
+  const reading=new Promise(resolve=>entered=resolve);
+  let resume;
+  const deferred=new Promise(resolve=>resume=resolve);
+  store.session.get=async key=>{entered();await deferred;return get(key);};
+  const before=store.send(1,request);
+  await reading;
+  store.disable();
+  store.enable();
+  resume();
+  assert.equal((await before).error,'disabled');
+  const fresh=await store.send(1,{type:'selection-v1',page});
+  assert.deepEqual(Array.from(fresh.ids),[]);
+  assert.deepEqual(Object.keys(store.data),[]);
 });

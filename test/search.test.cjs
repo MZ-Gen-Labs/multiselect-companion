@@ -3,12 +3,12 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const reload=require('../tools/bundle.cjs').script('reload.js');
 
-function setup(sendMessage){
+function setup(sendMessage, enabled=true){
   const listeners=[], calls={checks:0,created:0,sends:0};
   const chrome={runtime:{id:'ext',onMessage:{addListener:fn=>listeners.push(fn)},
     getURL:path=>path,getContexts:async()=>++calls.checks===1?[{}]:[],
     sendMessage:msg=>sendMessage(++calls.sends,msg)},
-    offscreen:{createDocument:async()=>calls.created++}};
+    storage:{local:{get:async()=>({enabled})}}, offscreen:{createDocument:async()=>calls.created++}};
   vm.runInNewContext(reload,{chrome,TextEncoder,setTimeout:fn=>queueMicrotask(fn)});
   const sender={id:'ext',frameId:0,tab:{id:1},origin:'https://www.youtube.com'};
   const search=(texts=['a'])=>new Promise(resolve=>{
@@ -78,4 +78,10 @@ test('context lookup and creation failures stop without dispatch',async()=>{
     assert.equal((await f.search()).error,'worker');
     assert.equal(f.calls.sends,0);
   }
+});
+
+test('no regex worker created and no text dispatched before consent',async()=>{
+  const {calls,search}=setup(()=>assert.fail('sent page data'),false);
+  assert.equal((await search()).error,'disabled');
+  assert.deepEqual(calls,{checks:0,created:0,sends:0});
 });
