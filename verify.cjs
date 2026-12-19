@@ -1,0 +1,102 @@
+const {JSDOM}=require('jsdom');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const manifest=require('./extension/manifest.json');
+assert.deepEqual(manifest.content_scripts[0].matches,['https://www.youtube.com/*']);
+assert.equal(manifest.manifest_version,3);
+const code= require('./tools/bundle.cjs').script('actions.js');
+const dom=new JSDOM('<body></body>',{url:'https://www.youtube.com/?app=desktop&hl=ja',runScripts:'outside-only'});
+const {window:w}=dom, d=w.document;
+const eventHandlers={};
+const listen=w.addEventListener.bind(w);
+w.addEventListener=(type,fn,capture)=>{if(capture&&fn.name==="onAction")eventHandlers[type]=fn;listen(type,fn,capture)};
+let writes=[],deny=false,shadow;
+const attach=w.Element.prototype.attachShadow;
+w.Element.prototype.attachShadow=function(init){shadow=attach.call(this,init);return shadow};
+Object.defineProperty(w.navigator,'clipboard',{value:{async writeText(s){if(deny)throw Error('denied');writes.push(s)}}});
+w.eval(code);
+const ids=Array.from({length:286},(_,i)=>'vid_'+String(i).padStart(7,'0'));
+const picked=ids.filter((id,i)=>i%8===0&&i<280);
+const link=i=>[8,16].includes(i)?'/shorts/'+ids[i]+'?si=7':'/watch?list=X&v='+ids[i]+'&t=42';
+const card=(i,checked)=>'<ytd-rich-item-renderer><a href="'+link(i)+'"></a><h3><a href="'+link(i)+'">Title</a></h3><a href="/@channel">Channel</a><msfy-wrapper-xyz><tp-yt-paper-checkbox id="msfy-video-checkbox" aria-checked="'+checked+'"></tp-yt-paper-checkbox></msfy-wrapper-xyz></ytd-rich-item-renderer>';
+d.body.innerHTML='<ytd-browse hidden>'+card(3,true)+'</ytd-browse><ytd-browse id="home">'+ids.map((id,i)=>card(i,picked.includes(id))).join('')+'</ytd-browse><div id="msfy-bar-t"><span id="selection">35 / 286</span><div id="msfy-action-menu" class="msfy-bar-menu"><div class="msfy-popup-menu-item"><div id="msfy-action-copy"><span>コピー</span></div></div><div class="msfy-popup-menu-item"><div id="other">other</div></div></div></div>';
+const target=d.querySelector('#msfy-action-copy');
+target.getClientRects=()=>[{}];
+let dismissed=0;
+d.addEventListener('keydown',e=>{if(e.key==='Escape')dismissed++});
+const base={isTrusted:true,button:0,target:target.firstChild,type:'click'};
+let tests=0;
+async function check(name,opts,expected,handled=true){
+ writes=[];dismissed=0;let stopped=0;
+ const ev={...base,...opts,preventDefault(){},stopImmediatePropagation(){stopped++}};
+ eventHandlers[ev.type](ev);await new Promise(r=>setImmediate(r));
+ assert.equal(stopped,handled?1:0,name);assert.equal(dismissed,handled?1:0,name);
+ assert.deepEqual(writes,expected?[JSON.stringify(expected)]:[],name);console.log('OK',++tests,name);
+}
+(async()=>{
+ await check('286 cards, 35 selected, 2 Shorts, hidden previous page',{},picked);
+ await check('Enter',{type:'keydown',key:'Enter'},picked);
+ await check('Space',{type:'keydown',key:' '},picked);
+ await check('Ignore Escape',{type:'keydown',key:'Escape'},null,false);
+ await check('Other action',{target:d.querySelector('#other')},null,false);
+ await check('Untrusted click',{isTrusted:false},null,false);
+ await check('Secondary button',{button:2},null,false);
+ w.history.replaceState({},'', '/playlist?list=WL');
+ await check('Watch Later',{},null,false);
+ w.history.replaceState({},'', '/watch?v=abcdef12345');
+ await check('Watch page',{},null,false);
+ w.history.replaceState({},'', '/');
+ await check('Navigate home again',{},picked);
+
+ const home=d.querySelector('#home'), count=d.querySelector('#selection');
+ const channelIds=ids.slice(0,150);
+ const selectedIds=channelIds.filter((_,i)=>i%5!==3);
+ assert.equal(selectedIds.length,120);
+ home.innerHTML=channelIds.map((id,i)=>card(i,selectedIds.includes(id))).join('');
+ count.textContent='120 / 150';
+ for(const path of ['/feed/history','/results?search_query=test','/feed/subscriptions','/feed/trending','/@example/videos','/@name/videos?view=0&sort=dd','/@%E6%97%A5%E6%9C%AC%E8%AA%9E/videos/', '/channel/UCabc/videos','/c/name/videos','/user/name/videos','/@name','/@name/featured','/@name/shorts','/@name/streams']){
+   w.history.replaceState({},'',path);
+   await check(path,{},selectedIds);
+ }
+ for(const path of ['/playlist?list=WL','/@name/playlists','/@name/community','/shorts/12345678901','/watch?v=12345678901','/not-a-channel/videos']){
+   w.history.replaceState({},'',path);
+   await check(path,{},null,false);
+ }
+ w.history.replaceState({},'', '/@example/videos');
+ home.querySelector('#msfy-video-checkbox').setAttribute('aria-checked','false');
+ await check('Channel count mismatch',{},null);
+ count.textContent='119 / 150';
+ await check('Channel new selection',{},selectedIds.slice(1));
+ const second=home.querySelectorAll('ytd-rich-item-renderer')[1];
+ second.querySelectorAll('a').forEach(a=>a.remove());
+ await check('Channel link missing',{},null);
+ w.history.replaceState({},'', '/');
+ home.innerHTML=ids.map((id,i)=>card(i,picked.includes(id))).join('');
+ count.textContent='35 / 286';
+ await check('Back from channel to home',{},picked);
+
+ const first=d.querySelector('#home ytd-rich-item-renderer');
+ first.querySelector('h3').remove();
+ await check('Thumbnail fallback',{},picked);
+ first.querySelector('a').setAttribute('href','https://example.org/watch?v=abcdefghijk');
+ await check('External link',{},null);
+ first.querySelector('a').setAttribute('href','/watch?v=123');
+ await check('Malformed ID',{},null);
+ first.querySelector('a').setAttribute('href',link(0));
+ first.insertAdjacentHTML('afterbegin','<a href="'+link(1)+'"></a>');
+ await check('Ambiguous card',{},null);
+ first.firstChild.remove();
+ d.querySelector('#selection').textContent='36 / 286';
+ await check('Incomplete selection',{},null);
+ d.querySelector('#selection').textContent='35 / 286';
+ deny=true;
+ await check('Clipboard unavailable',{},null);
+ assert.equal(shadow.querySelector('textarea').value,JSON.stringify(picked));
+ deny=false;
+ for(const box of d.querySelectorAll('#home #msfy-video-checkbox'))box.setAttribute('aria-checked','true');
+ d.querySelector('#selection').textContent='286 / 286';
+ await check('All selected',{},ids);
+ d.querySelector('#home').textContent='';d.querySelector('#selection').textContent='0 / 0';
+ await check('No selection',{},null);
+ console.log(tests+' tests passed');w.close();
+})().catch(e=>{console.error(e);w.close();process.exitCode=1});
