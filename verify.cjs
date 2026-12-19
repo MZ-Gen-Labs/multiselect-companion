@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const manifest=require('./extension/manifest.json');
 assert.deepEqual(manifest.content_scripts[0].matches,['https://www.youtube.com/*']);
 assert.equal(manifest.manifest_version,3);
-const code= require('./tools/bundle.cjs').script('actions.js');
+const code= require('./tools/bundle.cjs').script(null, "import './actions.js'; import {updateSettings} from './settings.js'; updateSettings({enabled:true,restore:true});");
 const dom=new JSDOM('<body></body>',{url:'https://www.youtube.com/?app=desktop&hl=ja',runScripts:'outside-only'});
 const {window:w}=dom, d=w.document;
 const eventHandlers={};

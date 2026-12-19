@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — privacy update
+
+- Require explicit permission in the popup before handling YouTube page data.
+- Keep selection recovery off unless separately enabled and clear its temporary records on withdrawal.
+
 ## 1.0.0 — first release
 
 - Preview, copy and export a YouTube video selection; filter and restore supported selections.
