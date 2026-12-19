@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>複数選択の設定と診断</title>
+<style>
+body{width:344px;margin:16px;color:#183247;background:white;font:14px/1.5 system-ui;accent-color:#087562}
+header,label,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:17px;margin:0}small,footer,p{font-size:12px;color:#526674}
+section{background:#eff6fa;padding:12px;margin:14px 0;border-radius:12px}
+button,select{font:inherit;color:#145d75;background:white;border:1px solid #bdd0da;border-radius:8px;padding:5px 9px;cursor:pointer}
+button{font-size:12px}button:disabled{opacity:.6}
+p{margin:6px 0 0}label{min-height:36px;cursor:pointer}input{width:18px;height:18px}
+#stats{display:flex;justify-content:space-between;text-align:center;font-size:11px;margin-top:10px}
+#stats:empty{display:none}b{display:block;font-size:17px}
+footer{border-top:1px solid #dce5eb;margin-top:12px;padding-top:12px}
+</style>
+<header><h1>複数選択の設定と診断</h1><small id="version"></small></header>
+<section aria-live="polite">
+<header><strong id="state"></strong><button id="check">再診断</button></header>
+<p id="detail"></p><div id="stats"></div>
+</section>
+<form>
+<label>標準のコピー形式<select id="format"></select></label>
+<label>不足したチェック欄を補う<input id="repair" type="checkbox"></label>
+<label>選択中の誤移動を防ぐ<input id="protect" type="checkbox"></label>
+<label>同じタブで選択を自動復元する<input id="restore" type="checkbox"></label>
+<label>⌘C / Ctrl+C でコピーする<input id="shortcut" type="checkbox"></label>
+</form>
+<p>補完をオフにしても、追加済みのチェック欄はページを再読み込みするまで残ります。</p>
+<footer><span id="notice" role="status">このブラウザに自動保存</span><button id="reset">初期設定に戻す</button></footer>
+<script src="panel.js"></script>
+</html>
