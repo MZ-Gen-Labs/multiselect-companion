@@ -43,7 +43,7 @@ function intercept(event, bar) {
 }
 
 function guardNavigation(event) {
-  if (prefs.protect === false) return;
+  if (!prefs.enabled || prefs.protect === false) return;
   const pathName = location.pathname;
   if (!isVideoGrid(pathName) && !pathName.endsWith('/playlists')) return;
   const source = event.type === 'tap' ? event.detail?.sourceEvent : event;

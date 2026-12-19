@@ -1,3 +1,14 @@
+import { prefs, preferenceChanges } from './settings.js';
+
+const dialogClosers = new Set();
+preferenceChanges.addEventListener('enabled', () => {
+  if (prefs.enabled) return;
+  for (const close of dialogClosers) close();
+  clearTimeout(statusTimer);
+  status?.remove();
+  status = null;
+});
+
 function element(tag, text, css) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -72,12 +83,14 @@ function showDialog(dialog, onClose, onKeyDown) {
     backdrop = false;
   };
   const cancel = () => dialog.close();
+  dialogClosers.add(cancel);
   window.addEventListener('yt-navigate-start',cancel,{once:true});
   window.addEventListener('pagehide',cancel,{once:true});
   dialog.onclose = () => {
     window.removeEventListener('yt-navigate-start',cancel);
     window.removeEventListener('pagehide',cancel);
     dialogs.delete(host);
+    dialogClosers.delete(cancel);
     host.remove();
     onClose?.();
   };

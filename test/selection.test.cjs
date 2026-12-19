@@ -2,7 +2,7 @@ const {capture,modal,manual}=require('./modal.cjs');
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {JSDOM} = require('jsdom');
-const source = require('../tools/bundle.cjs').script('actions.js');
+const source = require('../tools/bundle.cjs').script(null, "import './actions.js'; import {updateSettings} from './settings.js'; updateSettings({enabled:true,restore:true});");
 
 function setup(t) {
   const {window:w}=new JSDOM(`

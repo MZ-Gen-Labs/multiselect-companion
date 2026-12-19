@@ -1,7 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {JSDOM} = require('jsdom');
-const code = require('../tools/bundle.cjs').script('actions.js');
+const code = require('../tools/bundle.cjs').script(null, "import './actions.js'; import {updateSettings} from './settings.js'; updateSettings({enabled:true,restore:true});");
 
 function fixture(t) {
   const {window:w} = new JSDOM(`

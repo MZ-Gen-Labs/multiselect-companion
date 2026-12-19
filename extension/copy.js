@@ -1,4 +1,4 @@
-import { copyFormats } from './settings.js';
+import { copyFormats, prefs } from './settings.js';
 import { message } from './ui.js';
 
 function copyText(videos, format) {
@@ -15,15 +15,17 @@ function copyText(videos, format) {
 }
 
 async function copySelection(videos, format) {
+  if (!prefs.enabled) return;
   // Preserve the original selection order and repeated entries.
   const payload = copyText(videos, format);
   try {
     await navigator.clipboard.writeText(payload);
   } catch {
+    if (!prefs.enabled) return;
     message('自動コピーできませんでした。下の選択済みテキストを ⌘C でコピーしてください。', payload, '選択した動画のコピー内容（' + copyFormats[format] + '）');
     return;
   }
-  message(videos.length + '件の' + copyFormats[format] + 'をコピーしました');
+  if (prefs.enabled) message(videos.length + '件の' + copyFormats[format] + 'をコピーしました');
 }
 
 export { copySelection };

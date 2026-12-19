@@ -10,6 +10,7 @@ import { duplicateDialog } from './filter.js';
 
 // Refresh on demand to avoid rescanning a large grid on every DOM change.
 function showDuration(event) {
+  if (!prefs.enabled) return;
   const count = event.target.closest?.('#selection');
   const bar = count?.closest(barSelector);
   if (!bar || !isVideoGrid(location.pathname)) return;
@@ -29,7 +30,7 @@ function runSelection(bar, download) {
 }
 
 function shortcut(event) {
-  if (prefs.shortcut === false) return;
+  if (!prefs.enabled || prefs.shortcut === false) return;
   if (!event.isTrusted || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey ||
       event.key.toLowerCase() !== 'c' || !isVideoGrid(location.pathname)) return;
   if (event.target.closest?.('input, textarea, [contenteditable], [role="textbox"], dialog, [data-ytcopy-modal], [data-ytcopy-manual]') ||
@@ -43,7 +44,7 @@ function shortcut(event) {
 window.addEventListener('keydown', shortcut, true);
 
 function onAction(event) {
-  if (!event.isTrusted || !filterPage()) return;
+  if (!prefs.enabled || !event.isTrusted || !filterPage()) return;
   if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
   if (event.type === 'click' && event.button !== 0) return;
   const item = event.target.closest?.('.msfy-popup-menu-item');

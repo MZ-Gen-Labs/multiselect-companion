@@ -1,3 +1,4 @@
+import { prefs, preferenceChanges } from './settings.js';
 import { maxPattern, maxTexts, maxBytes, fitsSearch } from './regex-limits.js';
 import { boxSelector, filterPage, selecting, checked, videoCard, videoInfo, excluded } from './selection.js';
 import { element, message, createDialog, showDialog } from './ui.js';
@@ -47,7 +48,7 @@ async function searchRegex(panel, field, input, sensitive) {
   try {
     response = await chrome.runtime.sendMessage({type:'regex-search',pattern,sensitive,texts:values});
   } catch {}
-  if (generation !== searchGeneration) return;
+  if (!prefs.enabled || generation !== searchGeneration) return;
   if (location.href !== page || !panel.isConnected || !selecting() ||
       panel.querySelector('input[name="source"]:checked')?.value !== field ||
       input.value !== pattern || !panel.querySelector('[data-ytcopy-regex]')?.checked ||
@@ -73,6 +74,7 @@ for (const event of ['yt-navigate-start','pagehide']) window.addEventListener(ev
 function addSearchMode(panel,footer) {
   if (panel.querySelector('[data-ytcopy-regex]')) return;
   const label = document.createElement('label');
+  label.dataset.ytcopyFilterControls = '';
   label.style.cssText = 'display:flex;gap:6px;align-items:center;cursor:pointer;font:14px system-ui;color:inherit;padding:5px 0';
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
@@ -81,6 +83,7 @@ function addSearchMode(panel,footer) {
   label.append(checkbox, '正規表現を使用（オフで部分一致）');
   footer.before(label);
   function update() {
+    if (!prefs.enabled || !label.isConnected) return;
     const field = panel.querySelector('input[name="source"]:checked')?.value;
     label.style.display = ['title','channel'].includes(field) ? 'flex' : 'none';
   }
@@ -121,6 +124,7 @@ function applyFilter(test, keepLast = false) {
 
 function addDuplicateButtons(parent, close) {
   const row = document.createElement('div');
+  if (!close) row.dataset.ytcopyFilterControls = '';
   row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:12px;font:14px system-ui';
   row.style.flexWrap = 'wrap';
   if (!close) row.textContent = '重複分を追加選択';
@@ -129,7 +133,7 @@ function addDuplicateButtons(parent, close) {
     button.textContent = last ? '最後以外を選択' : '最初以外を選択';
     if (!close) button.style.cssText = 'cursor:pointer;border:1px solid currentColor;border-radius:8px;color:inherit;background:transparent;padding:6px 10px;font:inherit';
     button.onclick = event => {
-      if (!event.isTrusted || !filterPage() || !selecting()) return;
+      if (!prefs.enabled || !event.isTrusted || !filterPage() || !selecting()) return;
       close?.();
       message(applyFilter(null, last));
     };
@@ -138,24 +142,38 @@ function addDuplicateButtons(parent, close) {
   parent.append(row);
 }
 
-function watchFilter() {
-  // Multiselect inserts its floating filter directly under body.
-  const observer = new MutationObserver(records => {
-    for (const record of records) for (const node of record.addedNodes) {
-      if (node.id !== 'msfy-select-filter' || !filterPage()) continue;
-      const footer = node.querySelector('footer');
-      if (footer) addSearchMode(node,footer);
-      if (footer && !footer.querySelector('button')) addDuplicateButtons(footer);
-    }
-  });
-  observer.observe(document.body, {childList:true});
+function extendFilter(node) {
+  if (!prefs.enabled || node.id !== 'msfy-select-filter' || !filterPage()) return;
+  const footer = node.querySelector('footer');
+  if (footer) addSearchMode(node,footer);
+  if (footer && !footer.querySelector('button')) addDuplicateButtons(footer);
 }
+let active = false;
+const filterObserver = new MutationObserver(records => {
+  for (const record of records) for (const node of record.addedNodes) extendFilter(node);
+});
+function watchFilter() {
+  if (!prefs.enabled) {
+    if (!active) return;
+    active = false;
+    filterObserver.disconnect();
+    searchGeneration++;
+    for (const item of document.querySelectorAll('[data-ytcopy-filter-controls]')) item.remove();
+    return;
+  }
+  if (!document.body) return;
+  const existing = document.getElementById('msfy-select-filter');
+  if (existing) extendFilter(existing);
+  active = true;
+  filterObserver.observe(document.body, {childList:true});
+}
+preferenceChanges.addEventListener('enabled', watchFilter);
 if (document.body) watchFilter();
 else document.addEventListener('DOMContentLoaded', watchFilter, {once:true});
 
 function onFilter(event) {
   const source = event.type === 'tap' ? event.detail?.sourceEvent : event;
-  if (!source?.isTrusted || !filterPage()) return;
+  if (!prefs.enabled || !source?.isTrusted || !filterPage()) return;
   const panel = event.target.closest?.('#msfy-select-filter');
   if (!panel) return;
   if (event.type === 'keyup' ? event.key !== 'Enter' || event.target.id !== 'value' : !event.target.closest('#done')) return;

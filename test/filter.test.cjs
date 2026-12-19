@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const code= require('../tools/bundle.cjs').script('actions.js');
+const code= require('../tools/bundle.cjs').script(null, "import './actions.js'; import {updateSettings} from './settings.js'; updateSettings({enabled:true,restore:true});");
 
 async function setup(t,path='/'){
   const {window:w}=new JSDOM('<div id="msfy-bar-test"></div><ytd-browse></ytd-browse>',{url:'https://www.youtube.com'+path,runScripts:'outside-only'});
@@ -39,8 +39,8 @@ async function setup(t,path='/'){
   const mode=d.querySelector('[data-ytcopy-regex]');
   const workers=[];
   const fs=require('node:fs'),vm=require('node:vm');
-  let receive;
-  w.chrome={runtime:{id:'helper',onMessage:{addListener:f=>receive=f},
+  let receive, storageChange;
+  w.chrome={storage:{onChanged:{addListener:f=>storageChange=f}},runtime:{id:'helper',onMessage:{addListener:f=>receive=f},
     sendMessage:msg=>new Promise(resolve=>receive({...msg,type:'regex-worker'},{id:'helper'},resolve))}};
   w.Worker=class {
     constructor(){ workers.push(this); }
@@ -54,7 +54,7 @@ async function setup(t,path='/'){
     terminate(){this.stopped=true;}
   };
   w.eval(fs.readFileSync('extension/search.js','utf8'));
-  return {filter,dup,selected,boxes,mode,workers,w};
+  return {filter,dup,selected,boxes,mode,workers,w,storageChange};
 }
 test('title regex, case, Enter, existing checks, invalid regex',async t=>{
   const {filter,selected,boxes,mode,workers}=await setup(t);
@@ -135,4 +135,15 @@ test('background size rejection recommends literal search and leaves checks inta
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(notification(w.document),/上限.*部分一致/);
   assert.deepEqual(selected(),[1]);
+});
+
+test('withdrawing permission terminates an already running private search worker',async t=>{
+  const {filter,mode,workers,selected,storageChange}=await setup(t);
+  mode.checked=true;
+  filter('title','^ABC$');
+  assert.equal(workers.length,1);
+  storageChange({enabled:{newValue:false}},'local');
+  assert.equal(workers[0].stopped,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(selected(),[]);
 });
