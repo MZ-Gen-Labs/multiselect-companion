@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 — first-run guide and history support
+
+- Show the local first-run consent guide only on new installations; keep all YouTube processing off until explicit opt-in.
+- Support the standalone video cards on the YouTube watch history page, while retaining the existing selection safeguards.
+
 ## 1.0.1 — privacy update
 
 - Require explicit permission in the popup before handling YouTube page data.
