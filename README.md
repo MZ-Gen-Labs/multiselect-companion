@@ -2,9 +2,9 @@
 
 An unofficial companion for [Multiselect for YouTube™](https://chromewebstore.google.com/detail/multiselect-for-youtube/gpgbiinpmelaihndlegbgfkmnpofgfei). Install the original extension first. This project is independent of YouTube and the original extension’s developer. The extension controls are currently in Japanese. [日本語](README.ja.md)
 
-On a supported YouTube page, use the original extension to select videos. The companion lets you preview the selection, copy titles or links, filter by title or channel, export a list, and restore selections in the current browser session. When selection mode and the navigation guard are on, clicking a course or playlist card does not leave the page. It does not add videos to a queue, Watch Later, or a playlist.
+On a supported YouTube page (including Home, search results and watch history), use the original extension to select videos. The companion lets you preview the selection, copy titles or links, filter by title or channel, export a list, and restore selections in the current browser session. When selection mode and the navigation guard are on, clicking a course or playlist card does not leave the page. It does not add videos to a queue, Watch Later, or a playlist.
 
-To start, open the extension popup and choose to enable it after reading the disclosure. Selection recovery is a separate, off-by-default option.
+A one-time guide opens on a new install, not on updates. Choose “Agree and enable” only if you want the companion, or close the guide and decide later in its popup. Reload an already-open YouTube list and switch on selection mode in the original extension. When the companion is off, it does not change the original controls. Selection recovery is a separate, off-by-default option.
 
 ## Develop and test
 

@@ -1,5 +1,18 @@
 import { maxPattern, maxTexts, fitsSearch } from './regex-limits.js';
 
+// A new install gets one extension-local guide. Upgrades, reloads and browser
+// restarts never interrupt existing users. This event does not read any tabs.
+let installGuideStarted = false;
+chrome.runtime.onInstalled?.addListener(details => {
+  if (details.reason !== 'install' || installGuideStarted) return;
+  installGuideStarted = true;
+  void chrome.storage.local.get(['enabled', 'startGuideShown']).then(async state => {
+    if (state.enabled === true || state.startGuideShown === true) return;
+    await chrome.storage.local.set({startGuideShown:true});
+    await chrome.tabs.create({url:chrome.runtime.getURL('panel.html#start')});
+  }).catch(() => {}); // The same disclosure remains available from the popup.
+});
+
 let enabledRevision = 0;
 let restoreRevision = 0;
 chrome.storage?.onChanged?.addListener((changes, area) => {
