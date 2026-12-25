@@ -5,6 +5,16 @@ const togglePrefix = 'msfy-toggle-bar-button-';
 const toggleSelector = '[id^="' + togglePrefix + '"]';
 const gridVideos = 'ytd-video-renderer, ytd-grid-video-renderer';
 const repairSelector = 'ytd-rich-item-renderer, ytd-playlist-video-renderer, ' + gridVideos;
+// History now uses standalone lockups under its own item sections. Do not
+// treat lockups nested inside legacy cards (or on other pages) as extra cards.
+const historyBrowse = 'ytd-browse[page-subtype="history"][role="main"]';
+const historyLockup = historyBrowse + ' ytd-item-section-renderer yt-lockup-view-model';
+function isHistoryPage() {
+  return /^\/feed\/history\/?$/.test(location.pathname);
+}
+function repairCard(node) {
+  return node.closest(repairSelector) || (isHistoryPage() ? node.closest(historyLockup) : null);
+}
 const playlists = 'ytd-playlist-renderer, ytd-grid-playlist-renderer, ytd-radio-renderer';
 const compactPlaylists = 'ytd-compact-playlist-renderer, ytd-compact-radio-renderer';
 const collectionSelector = [
@@ -94,7 +104,8 @@ function videoCard(box) {
 
 function excluded(card) {
   return !!card && (isCollection(card) || card.matches(adSelector) ||
-    !!card.querySelector(adSelector));
+    !!card.querySelector(adSelector) ||
+    (card.matches(historyLockup) && !!card.parentElement?.closest(collectionSelector + ',' + adSelector)));
 }
 
 function extraDuration(card) {
@@ -160,18 +171,28 @@ function isVideoGrid(pathname) {
 }
 
 function repairCards(roots) {
-  const page = '.ytd-page-manager[role="main"]:not([hidden])';
+  const history = isHistoryPage();
+  const page = '.ytd-page-manager[role="main"]:not([hidden])' +
+    (history ? ', ' + historyBrowse + ':not([hidden])' : '');
+  // Scan the subtree by local tag, then resolve full ancestors in repairCard.
+  // Mutation roots can be nested arbitrarily deep inside the history browse.
+  const selector = repairSelector + (history ? ', yt-lockup-view-model' : '');
   const candidates = new Set();
   for (const root of roots || document.querySelectorAll(page)) {
     if (!root.isConnected) continue;
-    const parent = root.closest(repairSelector);
+    const parent = repairCard(root);
     if (parent) candidates.add(parent);
-    for (const card of root.querySelectorAll(repairSelector)) candidates.add(card);
+    for (const child of root.querySelectorAll(selector)) {
+      const card = repairCard(child);
+      if (card) candidates.add(card);
+    }
   }
   return Array.from(candidates).filter(card => {
     if (!card.closest(page) || card.closest('[hidden], [is-dismissed], [is-hidden], [style-type="playlist-video-renderer-style-recommended-video"]')) return false;
+    const standaloneHistory = card.matches(historyLockup) && !card.matches(repairSelector);
+    if (standaloneHistory && card.closest('[aria-hidden="true"]')) return false;
     const link = card.querySelector('a[href*="/watch?"], a[href*="/shorts/"], a[href*="/live/"]');
-    return link?.closest(repairSelector) === card;
+    return !!link && repairCard(link) === card;
   });
 }
 
@@ -193,7 +214,7 @@ function filterPage() {
 
 export {
   barSelector, menuSelector, boxSelector, togglePrefix, toggleSelector,
-  gridVideos, playlists, compactPlaylists, collectionSelector, adSelector, repairSelector,
+  gridVideos, playlists, compactPlaylists, collectionSelector, adSelector, repairSelector, repairCard,
   checked, repairCards, selection, videoInfo, isVideoGrid, filterPage,
   enabledBar, selecting, videoCard, excluded, isCollection, videoId, cardId
 };

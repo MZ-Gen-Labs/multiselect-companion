@@ -1,6 +1,6 @@
 // Keep settings in the isolated world. Chrome upgrades connected custom
 // elements using the page's registry, even when created by this script.
-import { togglePrefix, toggleSelector, boxSelector, barSelector, cardId, repairCards, repairSelector } from './selection.js';
+import { togglePrefix, toggleSelector, boxSelector, barSelector, cardId, repairCards, repairCard } from './selection.js';
 import { prefs } from './settings.js';
 
 export function startRepair(findCards = repairCards) {
@@ -22,7 +22,7 @@ export function startRepair(findCards = repairCards) {
     if (full) return;
     for (const r of records) {
       if (r.type === 'attributes') {
-        if (r.attributeName === 'href' && !r.target.closest(repairSelector)) continue;
+        if (r.attributeName === 'href' && !repairCard(r.target)) continue;
         pending.add(r.target);
       } else {
         // View counts and other text replacements cannot add cards or remove wrappers.
@@ -59,7 +59,7 @@ export function startRepair(findCards = repairCards) {
     const roots = full || bar !== activeBar ? undefined : pending;
     full = false;
     activeBar = bar;
-    changes.observe(document.body, {childList:true, subtree:true, attributeFilter:['href','hidden','is-hidden','is-dismissed']});
+    changes.observe(document.body, {childList:true, subtree:true, attributeFilter:['href','hidden','is-hidden','is-dismissed','aria-hidden']});
     const id = /^msfy-bar-([a-z0-9]+)$/i.exec(bar.id)?.[1];
     if (!id || !document.getElementById(togglePrefix + id)) {
       activeBar = null;

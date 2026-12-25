@@ -1,6 +1,14 @@
 import { defaults, settings, copyFormats } from './settings.js';
 
 const get = id => document.getElementById(id);
+const startGuide = location.hash === '#start';
+if (startGuide) {
+  document.body.classList.add('start-guide');
+  document.querySelector('h1').textContent = 'MultiSelect Companion の初回設定';
+  document.title = document.querySelector('h1').textContent;
+  get('intro').hidden = false;
+  get('guide-result').hidden = false;
+}
 const manifest = chrome.runtime.getManifest();
 const {enabled: _disabledByDefault, ...preferences} = defaults;
 let enabled = false;
@@ -9,7 +17,14 @@ get('version').title = manifest.version_name;
 for (const [key,label] of Object.entries(copyFormats)) get('format').add(new Option(label,key));
 function render(values) {
   enabled = values.enabled;
-  get('enable').textContent = enabled ? '無効にする' : '同意して有効にする';
+  get('enable').textContent = enabled ? (startGuide ? '有効になりました' : '無効にする') : '同意して有効にする';
+  if (startGuide) {
+    get('intro-choice').hidden = enabled;
+    get('guide-state').textContent = enabled ? '準備できました' : '補助機能はまだオフです';
+    get('guide-detail').textContent = enabled ?
+      '開いていたYouTubeの一覧は一度再読み込みし、本体の「選択」をオンにしてください。チェック欄で動画を選べます。本体の選択モードと、補助機能の有効・無効は別の設定です。' :
+      'オフの間、この補助拡張はYouTubeの情報を読み取らず、本体の選択操作も変更しません。';
+  }
   for (const key of Object.keys(preferences)) {
     get(key)[key === 'format' ? 'value' : 'checked'] = values[key];
     get(key).disabled = !enabled;
@@ -28,8 +43,8 @@ async function save(values) {
   }
 }
 async function load() {
-  try { render(settings(await chrome.storage.local.get(defaults))); get('enable').disabled = false; void diagnose(); }
-  catch { get('notice').textContent = '設定を読み込めませんでした'; }
+  try { render(settings(await chrome.storage.local.get(defaults))); get('enable').disabled = startGuide && enabled; if (!startGuide) void diagnose(); }
+  catch { get(startGuide ? 'guide-detail' : 'notice').textContent = '設定を読み込めませんでした'; }
 }
 document.querySelector('form').onchange = ({target}) => {
   if (enabled && Object.hasOwn(preferences, target.id)) return save({[target.id]:target.id === 'format' ? target.value : target.checked});
@@ -46,7 +61,7 @@ get('enable').onclick = async event => {
     // Disable restore along with the main switch. Reenable only by its own checkbox.
     await chrome.storage.local.set(enabled ? {enabled:false,restore:false} : {enabled:true,restore:false});
     await load();
-  } catch { get('notice').textContent = '設定を保存できませんでした'; get('enable').disabled = false; }
+  } catch { get(startGuide ? 'guide-detail' : 'notice').textContent = '設定を保存できませんでした'; get('enable').disabled = false; }
 };
 let run = 0;
 function status(title,detail) {
@@ -57,7 +72,7 @@ async function diagnose() {
   const id = ++run;
   get('check').disabled = true;
   get('stats').replaceChildren();
-  if (!enabled) return status('無効です','上の説明を確認して有効にできます。');
+  if (!enabled) return status('補助機能はオフです','本体の選択操作は変更しません。不足したチェック欄を補うには「同意して有効にする」を押し、YouTubeの一覧で本体の「選択」をオンにしてください。');
   status('診断中…','');
   try {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
@@ -84,6 +99,11 @@ async function diagnose() {
   } finally {
     if (id === run) get('check').disabled = false;
   }
+}
+if (startGuide) {
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && changes.enabled) void load();
+  });
 }
 get('check').onclick = diagnose;
 load();
